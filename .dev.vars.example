@@ -1,0 +1,3 @@
+# Nur für die lokale Entwicklung: nach .dev.vars kopieren und eigene Werte eintragen.
+ADMIN_PASSWORD="lokales-admin-passwort"
+PIN_SECRET="lokales-geheimnis-mit-mindestens-32-zeichen"
