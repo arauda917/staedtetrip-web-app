@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react';
-import type { City, TripState } from '../shared/api';
-import { CATEGORIES, type Category, MAX_IDEAS } from '../shared/trip';
-import { Art, Avatar, person, Section } from './parts';
+import type { City, TripState } from '../supabase/functions/_shared/api.ts';
+import { CATEGORIES, type Category, MAX_IDEAS } from '../supabase/functions/_shared/trip.ts';
+import { Avatar, person, Section, Thumb } from './parts';
 import type { Send } from './useTrip';
 
 const isMaps = (url: string) => /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.|(www\.)?google\.[a-z.]+\/maps)/.test(url);
@@ -17,7 +17,7 @@ export function Ideas({ state, leader, send }: { state: TripState; leader?: City
       {mine < MAX_IDEAS ? (
         <Add cities={state.cities} leader={leader} send={send} onAdded={() => setFilter('alle')} />
       ) : (
-        <p className="panel">Deine {MAX_IDEAS} Vorschläge sind vergeben. Lösch einen, um einen neuen einzubringen.</p>
+        <p className="full">Deine {MAX_IDEAS} Vorschläge sind vergeben. Lösch einen, um einen neuen einzubringen.</p>
       )}
       <div className="filters" role="group" aria-label="Nach Kategorie filtern">
         {[['alle', 'Alle'] as const, ...categories].map(([id, name]) => (
@@ -40,7 +40,7 @@ export function Ideas({ state, leader, send }: { state: TripState; leader?: City
               <tr key={idea.id}>
                 <th scope="row">
                   <div className="idea">
-                    <Art name={`t-${idea.category}`} />
+                    <Thumb idea={idea} />
                     <div>
                       <b>{idea.title}</b>
                       <span>{cityName(idea.city)}</span>
@@ -77,19 +77,23 @@ function Add({ cities, leader, send, onAdded }: { cities: City[]; leader?: City;
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<Category>('essen');
+  const [busy, setBusy] = useState(false);
   const [chosen, setChosen] = useState<number>();
   // Ohne eigene Wahl gilt die Stadt, die gerade vorn liegt.
   const city = cities.find((c) => c.id === chosen) ?? leader ?? cities[0];
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (await send('POST', '/ideas', { url, title, category, city: city.id })) {
+    setBusy(true);
+    const added = await send('POST', '/ideas', { url, title, category, city: city.id });
+    setBusy(false);
+    if (added) {
       setUrl('');
       setTitle('');
       onAdded();
     }
   };
   return (
-    <form className="panel add" onSubmit={submit}>
+    <form className="add" onSubmit={submit}>
       <label className="wide">
         Link oder Google-Maps-Link
         <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={2000} placeholder="https://maps.app.goo.gl/…" required />
@@ -118,8 +122,8 @@ function Add({ cities, leader, send, onAdded }: { cities: City[]; leader?: City;
           ))}
         </select>
       </label>
-      <button type="submit" className="primary">
-        Vorschlagen
+      <button type="submit" className="primary" disabled={busy}>
+        {busy ? 'Wird geladen …' : 'Vorschlagen'}
       </button>
     </form>
   );

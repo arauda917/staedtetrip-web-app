@@ -1,5 +1,5 @@
-import type { City, TripState } from '../shared/api';
-import { WEEKENDS, type Weekend } from '../shared/trip';
+import type { City, TripState } from '../supabase/functions/_shared/api.ts';
+import { WEEKENDS, type Weekend } from '../supabase/functions/_shared/trip.ts';
 
 export type RankedWeekend = Weekend & { free: string[] };
 

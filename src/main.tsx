@@ -1,18 +1,14 @@
-import '@fontsource-variable/figtree';
-import '@fontsource-variable/gabarito';
+import '@fontsource-variable/archivo/wdth.css';
 import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Admin } from './Admin';
 import { App } from './App';
-import art from './art.svg?raw';
 
-const page = location.pathname.replace(/\/$/, '') === '/admin' ? <Admin /> : <App />;
+const isAdmin = () => location.hash === '#admin';
+const admin = isAdmin();
+addEventListener('hashchange', () => {
+  if (isAdmin() !== admin) location.reload();
+});
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    {/* Zeichnungen als Symbole, die alle Bereiche über <Art> verwenden */}
-    <div className="art" dangerouslySetInnerHTML={{ __html: art }} />
-    {page}
-  </StrictMode>,
-);
+createRoot(document.getElementById('root')!).render(<StrictMode>{admin ? <Admin /> : <App />}</StrictMode>);

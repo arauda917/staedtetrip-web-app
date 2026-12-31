@@ -1,10 +1,9 @@
-import { PEOPLE } from '../shared/trip';
 import { Cities } from './Cities';
 import { Ideas } from './Ideas';
 import { Interests } from './Interests';
 import { Login } from './Login';
 import { Plan } from './Plan';
-import { Avatar, person } from './parts';
+import { Avatar, Beta, person } from './parts';
 import { leadingCity, rankWeekends } from './results';
 import { useTrip } from './useTrip';
 import { Weekends } from './Weekends';
@@ -34,7 +33,8 @@ export function App() {
   const city = leadingCity(state);
   return (
     <>
-      <header>
+      <Beta />
+      <header className="top">
         <h1>Unser Städtetrip</h1>
         <nav aria-label="Bereiche">
           <a href="#staedte">Städte</a>
@@ -44,11 +44,7 @@ export function App() {
           <a href="#zeitplan">Zeitplan</a>
         </nav>
         <div className="me">
-          <span className="avatars">
-            {PEOPLE.map((p) => (
-              <Avatar key={p.id} id={p.id} />
-            ))}
-          </span>
+          <Avatar id={state.me} />
           <span>Du bist {person(state.me).name}</span>
           <button type="button" className="link" onClick={leave}>
             Abmelden
@@ -57,7 +53,7 @@ export function App() {
       </header>
       <main>
         <Cities state={state} send={send} />
-        <Weekends state={state} ranking={ranking} send={send} />
+        <Weekends state={state} ranking={ranking} city={city} send={send} />
         <Interests state={state} send={send} />
         <Ideas state={state} leader={city} send={send} />
         <Plan state={state} city={city} best={ranking[0]} />

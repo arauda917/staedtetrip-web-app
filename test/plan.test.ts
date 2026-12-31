@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Idea } from '../shared/api';
-import { buildPlan } from '../shared/plan';
-import { type Category, tripDay, WEEKENDS } from '../shared/trip';
+import type { Idea } from '../supabase/functions/_shared/api.ts';
+import { buildPlan } from '../supabase/functions/_shared/plan.ts';
+import { type Category, tripDay, WEEKENDS } from '../supabase/functions/_shared/trip.ts';
 
 let next = 1;
-const idea = (category: Category, by = 'paul', city = 1): Idea => ({ id: next++, title: category, url: 'https://example.com/', category, city, by });
+const idea = (category: Category, by = 'paul', city = 1): Idea => ({ id: next++, title: category, url: 'https://example.com/', image: null, category, city, by });
 const used = (plan: ReturnType<typeof buildPlan>) => plan.days.flatMap((d) => d.items).flatMap((i) => (i.idea ? [i.idea] : []));
 
 describe('Möglicher Zeitplan', () => {

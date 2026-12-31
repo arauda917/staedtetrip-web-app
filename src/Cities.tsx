@@ -1,21 +1,9 @@
-import { type CSSProperties, type FormEvent, useState } from 'react';
-import type { City, TripState } from '../shared/api';
-import { MAX_CITY_VOTES, PEOPLE } from '../shared/trip';
-import { Art, person, Section } from './parts';
+import { Check } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
+import type { City, TripState } from '../supabase/functions/_shared/api.ts';
+import { MAX_CITY_VOTES, PEOPLE } from '../supabase/functions/_shared/trip.ts';
+import { Avatar, Credit, Photo, person, Section } from './parts';
 import type { Send } from './useTrip';
-
-/** Städte mit eigener Zeichnung und der Farbe ihres unteren Felds */
-const DRAWN: Record<string, { art: string; base: string }> = {
-  wien: { art: 'p-wien', base: '#3a1238' },
-  barcelona: { art: 'p-bcn', base: '#0e4d68' },
-  lissabon: { art: 'p-lis', base: '#7d2b20' },
-};
-/** Farben für alle anderen: Himmel, Ferne, Turm hell, Turm dunkel, Wasser */
-const LOOKS = [
-  ['#7fd0e8', '#5aaecb', '#a24a7c', '#5b2350', '#2b7fa6'],
-  ['#ffb37a', '#e98a63', '#3f8a80', '#17524f', '#3b9aa0'],
-  ['#a9b8f2', '#8391d8', '#c9573f', '#74271d', '#4a63b8'],
-];
 
 export function Cities({ state, send }: { state: TripState; send: Send }) {
   const used = state.cities.filter((c) => c.votes.includes(state.me)).length;
@@ -35,21 +23,27 @@ export function Cities({ state, send }: { state: TripState; send: Send }) {
 
 function Tile({ city, me, free, send }: { city: City; me: string; free: boolean; send: Send }) {
   const on = city.votes.includes(me);
-  const drawn = DRAWN[city.name.toLowerCase()];
-  const [sky, far, mid, deep, water] = LOOKS[city.id % LOOKS.length];
-  const colors = { '--base': drawn?.base ?? deep, '--sky': sky, '--far': far, '--mid': mid, '--deep': deep, '--water': water } as CSSProperties;
   return (
-    <article className="tile" style={colors}>
-      <Art name={drawn?.art ?? 'p-neu'} label={drawn ? `Illustration von ${city.name}` : `Illustration einer Altstadt am Fluss für ${city.name}`} />
-      {city.proposedBy && <span className="tag">Vorschlag von {person(city.proposedBy).name}</span>}
+    <article className="tile">
+      {city.photo && <Photo url={city.photo.url} alt={city.name} sizes="(max-width: 700px) 100vw, 50vw" eager />}
+      <div className="tile-top">
+        {city.proposedBy && <span className="tag">Vorschlag von {person(city.proposedBy).name}</span>}
+        {city.photo && <Credit photo={city.photo} />}
+      </div>
       <div className="tile-foot">
-        <div>
-          <h3>{city.name}</h3>
-          <span title={city.votes.map((id) => person(id).name).join(', ')}>
+        <h3>{city.name}</h3>
+        <div className="votes">
+          <span>
             {city.votes.length} von {PEOPLE.length} sind dafür
+          </span>
+          <span className="avatars">
+            {city.votes.map((id) => (
+              <Avatar key={id} id={id} />
+            ))}
           </span>
         </div>
         <button type="button" aria-pressed={on} disabled={!on && !free} onClick={() => send('PUT', '/city-votes', { city: city.id, on: !on })}>
+          {on && <Check aria-hidden="true" />}
           {on ? 'Dabei' : free ? 'Dafür stimmen' : 'Keine Stimme frei'}
         </button>
       </div>
@@ -59,6 +53,7 @@ function Tile({ city, me, free, send }: { city: City; me: string; free: boolean;
 
 function Propose({ mine, send }: { mine?: City; send: Send }) {
   const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
   if (mine) {
     return (
       <div className="propose done">
@@ -71,7 +66,9 @@ function Propose({ mine, send }: { mine?: City; send: Send }) {
   }
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    setBusy(true);
     if (await send('POST', '/cities', { name })) setName('');
+    setBusy(false);
   };
   return (
     <form className="propose" onSubmit={submit}>
@@ -79,7 +76,9 @@ function Propose({ mine, send }: { mine?: City; send: Send }) {
         Deine Stadt fehlt? Du kannst eine vorschlagen.
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="z. B. Kopenhagen" required />
       </label>
-      <button type="submit">Stadt vorschlagen</button>
+      <button type="submit" disabled={busy}>
+        {busy ? 'Suche Foto …' : 'Stadt vorschlagen'}
+      </button>
     </form>
   );
 }

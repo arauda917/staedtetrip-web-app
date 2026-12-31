@@ -1,11 +1,61 @@
-import type { ReactNode } from 'react';
-import { PEOPLE } from '../shared/trip';
+import { Beer, Coffee, Landmark, type LucideIcon, Music, Trees, Utensils } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import type { Idea, Photo as PhotoSource } from '../supabase/functions/_shared/api.ts';
+import { type Category, PEOPLE } from '../supabase/functions/_shared/trip.ts';
 
-export const Art = ({ name, label, className }: { name: string; label?: string; className?: string }) => (
-  <svg className={className} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
-    <use href={`#${name}`} width="100%" height="100%" />
-  </svg>
+/** Foto der Anmeldeseite, bevor die Städte geladen werden dürfen */
+export const START: PhotoSource = {
+  url: 'https://images.unsplash.com/photo-1516550893923-42d28e5677af',
+  credit: 'Jacek Dylag, Unsplash',
+  link: 'https://unsplash.com/photos/st-stephens-cathedral-skyline-in-vienna-5SjAaqqCCmY',
+};
+
+/** Unsplash liefert jede Größe, andere Quellen nur das eine Bild. */
+const sized = (url: string, width: number) => `${url}?auto=format&fit=crop&q=75&w=${width}`;
+
+export function Photo({ url, alt, sizes, eager }: { url: string; alt: string; sizes: string; eager?: boolean }) {
+  const [broken, setBroken] = useState('');
+  if (broken === url) return null;
+  const flexible = url.startsWith('https://images.unsplash.com/');
+  return (
+    <img
+      className="photo"
+      src={flexible ? sized(url, 1600) : url}
+      srcSet={flexible ? [640, 1080, 1600, 2400].map((w) => `${sized(url, w)} ${w}w`).join(', ') : undefined}
+      sizes={flexible ? sizes : undefined}
+      alt={alt}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+      onError={() => setBroken(url)}
+    />
+  );
+}
+
+export const Credit = ({ photo }: { photo: PhotoSource }) => (
+  <a className="credit" href={photo.link} target="_blank" rel="noopener noreferrer">
+    Foto: {photo.credit}
+  </a>
 );
+
+/** Hinweis ganz oben, dass die App noch nicht fertig erprobt ist */
+export const Beta = () => (
+  <p className="beta">
+    <b>Beta</b> Wir testen noch. Einzelnes kann sich ändern oder mal haken.
+  </p>
+);
+
+const ICONS: Record<Category, LucideIcon> = { cafe: Coffee, kultur: Landmark, essen: Utensils, kneipe: Beer, feiern: Music, draussen: Trees };
+
+/** Vorschaubild des Links, sonst das Zeichen der Kategorie */
+export function Thumb({ idea }: { idea: Idea }) {
+  const [broken, setBroken] = useState(false);
+  const Icon = ICONS[idea.category];
+  return (
+    <span className="thumb" aria-hidden="true">
+      {idea.image && !broken ? <img src={idea.image} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} /> : <Icon />}
+    </span>
+  );
+}
 
 export const person = (id: string) => PEOPLE.find((p) => p.id === id) ?? { id, name: 'Unbekannt', initials: '?', color: '#4a5876' };
 

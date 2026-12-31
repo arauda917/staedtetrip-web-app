@@ -1,17 +1,36 @@
-import { env, exports } from 'cloudflare:workers';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TripState } from '../shared/api';
+import { readFileSync, readdirSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TripState } from '../supabase/functions/_shared/api.ts';
+import { PEOPLE } from '../supabase/functions/_shared/trip.ts';
+import { handle } from '../supabase/functions/api/app.ts';
+import type { Database } from '../supabase/functions/api/db.ts';
 
-const DB = (env as unknown as { DB: D1Database }).DB;
-const HOST = 'https://trip.example';
+const pg = new PGlite();
+const db: Database = {
+  query: async (text, params) => (await pg.query(text, params)).rows as never,
+  transaction: (work) => pg.transaction((tx) => work({ query: async (text, params) => (await tx.query(text, params)).rows as never })),
+};
+/** Antworten fremder Seiten; ohne Eintrag ist die Seite nicht erreichbar. */
+let web: Record<string, () => Response> = {};
+const env = {
+  db,
+  adminPassword: 'test-admin-passwort',
+  pinSecret: 'test-geheimnis-mit-mehr-als-32-zeichen',
+  fetch: (async (input: string) => {
+    const hit = Object.entries(web).find(([start]) => input.startsWith(start));
+    if (!hit) throw new TypeError('nicht erreichbar');
+    return hit[1]();
+  }) as typeof fetch,
+};
 
-async function call(method: string, path: string, body?: unknown, cookie = '', headers: Record<string, string> = {}) {
-  const response: Response = await (exports as any).default.fetch(
-    new Request(HOST + path, { method, headers: { Cookie: cookie, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }),
+async function call(method: string, path: string, body?: unknown, token = '', extra: Partial<typeof env> = {}) {
+  const response = await handle(
+    new Request('https://trip.example' + path, { method, headers: { 'X-Sitzung': token }, body: body === undefined ? undefined : JSON.stringify(body) }),
+    { ...env, ...extra },
   );
-  return { status: response.status, data: (await response.json()) as any, cookie: response.headers.get('Set-Cookie') ?? '' };
+  return { status: response.status, data: (await response.json()) as any };
 }
-const session = (setCookie: string) => setCookie.split(';')[0];
 
 let admin = '';
 async function newPin(person: string): Promise<string> {
@@ -20,18 +39,42 @@ async function newPin(person: string): Promise<string> {
 async function enter(person: string): Promise<string> {
   const login = await call('POST', '/api/login', { person, pin: await newPin(person) });
   expect(login.status).toBe(200);
-  return session(login.cookie);
+  return login.data.token;
 }
 const wrongPin = (pin: string) => (pin === '5678' ? '8765' : '5678');
 
+beforeAll(async () => {
+  for (const file of readdirSync('supabase/migrations').sort()) await pg.exec(readFileSync(`supabase/migrations/${file}`, 'utf8'));
+});
+
 beforeEach(async () => {
   vi.useRealTimers();
-  await call('GET', '/api/state'); // legt beim ersten Mal die Tabellen an
-  await DB.batch(
-    ['ideas', 'city_votes', 'date_votes', 'interest_votes', 'sessions', 'login_guard'].map((t) => DB.prepare(`DELETE FROM ${t}`)),
-  );
-  await DB.batch([DB.prepare('DELETE FROM cities WHERE proposed_by IS NOT NULL'), DB.prepare('UPDATE people SET pin_hash = NULL')]);
-  admin = session((await call('POST', '/api/admin/login', { password: 'test-admin-passwort' })).cookie);
+  web = {};
+  await pg.exec(`TRUNCATE trip.ideas, trip.city_votes, trip.date_votes, trip.interest_votes, trip.sessions, trip.login_guard;
+    DELETE FROM trip.cities WHERE proposed_by IS NOT NULL;
+    UPDATE trip.people SET pin_hash = NULL;`);
+  admin = (await call('POST', '/api/admin/login', { password: 'test-admin-passwort' })).data.token;
+});
+
+describe('Datenbank', () => {
+  it('kennt dieselben Personen wie die App', async () => {
+    const rows = await db.query<{ id: string }>('SELECT id FROM trip.people');
+    expect(rows.map((r) => r.id).sort()).toEqual(PEOPLE.map((p) => p.id).sort());
+  });
+
+  it('sperrt fremde Rollen aus', async () => {
+    await pg.exec('CREATE ROLE anon');
+    await expect(pg.transaction(async (tx) => {
+      await tx.exec('SET LOCAL ROLE anon');
+      await tx.query('SELECT * FROM trip.people');
+    })).rejects.toThrow(/permission denied/);
+    const open = await db.query("SELECT relname FROM pg_class WHERE relnamespace = 'trip'::regnamespace AND relkind = 'r' AND NOT relrowsecurity");
+    expect(open).toEqual([]);
+  });
+
+  it('startet ohne sichere Geheimnisse nicht', async () => {
+    expect((await call('POST', '/api/admin/login', { password: '' }, '', { adminPassword: '' })).status).toBe(503);
+  });
 });
 
 describe('Anmeldung', () => {
@@ -46,16 +89,15 @@ describe('Anmeldung', () => {
     expect((await call('POST', '/api/login', { person: 'paul', pin: wrongPin(pin) })).status).toBe(401);
     expect((await call('POST', '/api/login', { person: 'lars', pin })).status).toBe(403);
     const login = await call('POST', '/api/login', { person: 'paul', pin });
-    expect(login.data.me).toBe('paul');
-    expect(login.cookie).toContain('HttpOnly');
-    expect(login.cookie).toContain('Secure');
+    expect(login.data.data.me).toBe('paul');
+    expect(await db.query('SELECT 1 FROM trip.sessions WHERE token_hash = $1', [login.data.token])).toEqual([]);
   });
 
   it('speichert keine PIN im Klartext', async () => {
     const pin = await newPin('paul');
-    const row = await DB.prepare("SELECT pin_hash FROM people WHERE id = 'paul'").first<{ pin_hash: string }>();
-    expect(row!.pin_hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(row!.pin_hash).not.toContain(pin);
+    const row = (await db.query<{ pin_hash: string }>("SELECT pin_hash FROM trip.people WHERE id = 'paul'"))[0];
+    expect(row.pin_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(row.pin_hash).not.toContain(pin);
   });
 
   it('sperrt nach fünf Fehlversuchen, auch für die richtige PIN, und verlängert die Sperre', async () => {
@@ -82,17 +124,17 @@ describe('Anmeldung', () => {
   });
 
   it('meldet mit einer neuen PIN alte Geräte ab und hebt die Sperre auf', async () => {
-    const cookie = await enter('paul');
+    const token = await enter('paul');
     for (let i = 0; i < 5; i++) await call('POST', '/api/login', { person: 'paul', pin: '0000' });
     const pin = await newPin('paul');
-    expect((await call('GET', '/api/state', undefined, cookie)).status).toBe(401);
+    expect((await call('GET', '/api/state', undefined, token)).status).toBe(401);
     expect((await call('POST', '/api/login', { person: 'paul', pin })).status).toBe(200);
   });
 
   it('beendet die Sitzung beim Abmelden', async () => {
-    const cookie = await enter('paul');
-    await call('POST', '/api/logout', undefined, cookie);
-    expect((await call('GET', '/api/state', undefined, cookie)).status).toBe(401);
+    const token = await enter('paul');
+    await call('POST', '/api/logout', undefined, token);
+    expect((await call('GET', '/api/state', undefined, token)).status).toBe(401);
   });
 });
 
@@ -186,9 +228,21 @@ describe('Planung', () => {
     }
   });
 
-  it('weist Schreibzugriffe von fremden Seiten ab', async () => {
+  it('holt zu einer neuen Stadt ein Foto und zu einem Link das Vorschaubild', async () => {
     const paul = await enter('paul');
-    const foreign = await call('PUT', '/api/dates', { weekend: '2027-06-10', on: true }, paul, { Origin: 'https://boese.example' });
-    expect(foreign.status).toBe(403);
+    web = {
+      'https://de.wikipedia.org/w/api.php': () =>
+        Response.json({ query: { pages: [{ pageimage: 'Lisboa.jpg', thumbnail: { source: 'https://upload.wikimedia.org/lisboa.jpg' } }] } }),
+      'https://example.com/tram': () =>
+        new Response('<meta content="/bild.jpg?a=1&amp;b=2" property="og:image">', { headers: { 'Content-Type': 'text/html' } }),
+      'https://example.com/boese': () =>
+        new Response('<meta property="og:image" content="javascript:alert(1)">', { headers: { 'Content-Type': 'text/html' } }),
+    };
+    const lissabon = city((await call('POST', '/api/cities', { name: 'Lissabon' }, paul)).data, 'Lissabon');
+    expect(lissabon.photo).toEqual({ url: 'https://upload.wikimedia.org/lisboa.jpg', credit: 'Wikimedia Commons', link: 'https://commons.wikimedia.org/wiki/File:Lisboa.jpg' });
+    const add = async (url: string) => (await call('POST', '/api/ideas', { title: 'x', url, category: 'essen', city: lissabon.id }, paul)).data.ideas[0].image;
+    expect(await add('https://example.com/tram')).toBe('https://example.com/bild.jpg?a=1&b=2');
+    expect(await add('https://example.com/boese')).toBeNull();
+    expect(await add('https://example.com/offline')).toBeNull();
   });
 });

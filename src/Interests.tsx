@@ -1,5 +1,5 @@
-import type { TripState } from '../shared/api';
-import { INTERESTS } from '../shared/trip';
+import type { TripState } from '../supabase/functions/_shared/api.ts';
+import { INTERESTS } from '../supabase/functions/_shared/trip.ts';
 import { person, Section } from './parts';
 import type { Send } from './useTrip';
 

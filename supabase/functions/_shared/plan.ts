@@ -1,5 +1,5 @@
-import type { Idea, TripState } from './api';
-import { type Category, INTERESTS } from './trip';
+import type { Idea, TripState } from './api.ts';
+import { type Category, INTERESTS } from './trip.ts';
 
 export interface PlanItem {
   when: string;

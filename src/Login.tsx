@@ -1,8 +1,9 @@
+import { Delete } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import type { TripState } from '../shared/api';
-import { PEOPLE } from '../shared/trip';
-import { ApiError, api, message } from './api';
-import { Art, Avatar, person } from './parts';
+import type { TripState } from '../supabase/functions/_shared/api.ts';
+import { PEOPLE } from '../supabase/functions/_shared/trip.ts';
+import { ApiError, logIn, message } from './api';
+import { Avatar, Beta, Credit, Photo, person, START } from './parts';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
 
@@ -10,12 +11,12 @@ export function Login({ onEnter }: { onEnter: (state: TripState) => void }) {
   const [who, setWho] = useState('');
   return (
     <main className="login">
-      <div className="login-art" aria-hidden="true">
-        <Art name="p-wien" />
-        <Art name="p-bcn" />
-        <Art name="p-lis" />
+      <div className="login-photo">
+        <Photo url={START.url} alt="Blick über die Dächer von Wien" sizes="(max-width: 800px) 100vw, 60vw" eager />
+        <Credit photo={START} />
       </div>
       <div className="login-side">
+        <Beta />
         <div className="login-box">
           {who ? (
             <PinPad key={who} who={who} onEnter={onEnter} onBack={() => setWho('')} />
@@ -53,7 +54,7 @@ function PinPad({ who, onEnter, onBack }: { who: string; onEnter: (state: TripSt
   useEffect(() => {
     if (pin.length < 4) return;
     let current = true;
-    api<TripState>('POST', '/login', { person: who, pin })
+    logIn<TripState>('/login', { person: who, pin })
       .then((state) => current && onEnter(state))
       .catch((reason) => {
         if (!current) return;
@@ -97,7 +98,7 @@ function PinPad({ who, onEnter, onBack }: { who: string; onEnter: (state: TripSt
         {KEYS.map((key) =>
           key ? (
             <button key={key} type="button" disabled={locked} aria-label={key === '⌫' ? 'Letzte Ziffer löschen' : key} onClick={() => press(key)}>
-              {key}
+              {key === '⌫' ? <Delete aria-hidden="true" /> : key}
             </button>
           ) : (
             <span key="leer" />

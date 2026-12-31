@@ -1,7 +1,8 @@
-import type { City, TripState } from '../shared/api';
-import { buildPlan, type PlanItem } from '../shared/plan';
-import { CATEGORIES, tripDay, YEAR } from '../shared/trip';
-import { Art, person, Section } from './parts';
+import { PlaneLanding, PlaneTakeoff } from 'lucide-react';
+import type { City, TripState } from '../supabase/functions/_shared/api.ts';
+import { buildPlan, type PlanItem } from '../supabase/functions/_shared/plan.ts';
+import { CATEGORIES, tripDay, YEAR } from '../supabase/functions/_shared/trip.ts';
+import { person, Section, Thumb } from './parts';
 import type { RankedWeekend } from './results';
 
 export function Plan({ state, city, best }: { state: TripState; city?: City; best: RankedWeekend }) {
@@ -42,7 +43,13 @@ function Item({ item, city }: { item: PlanItem; city: string }) {
   const { idea, fixed, wanted } = item;
   return (
     <li className={idea || fixed ? '' : 'open'}>
-      {idea ? <Art name={`t-${idea.category}`} /> : fixed ? <Art name={fixed === 'hinflug' ? 'w-hin' : 'w-rueck'} className="round" /> : <i aria-hidden="true" />}
+      {idea ? (
+        <Thumb idea={idea} />
+      ) : (
+        <span className="thumb" aria-hidden="true">
+          {fixed === 'hinflug' ? <PlaneTakeoff /> : fixed ? <PlaneLanding /> : null}
+        </span>
+      )}
       <div>
         <span className="when">{item.when}</span>
         <b>

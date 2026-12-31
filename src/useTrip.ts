@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { TripState } from '../shared/api';
-import { ApiError, api, message } from './api';
+import type { TripState } from '../supabase/functions/_shared/api.ts';
+import { ApiError, api, logOut, message } from './api';
 
 const REFRESH = 20_000;
 
@@ -71,7 +71,7 @@ export function useTrip() {
   const leave = useCallback(async () => {
     changes.current++;
     try {
-      await api('POST', '/logout');
+      await logOut('/logout');
       setError('');
       setState(null);
     } catch (reason) {

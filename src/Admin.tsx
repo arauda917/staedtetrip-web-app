@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import type { AdminPerson } from '../shared/api';
-import { ApiError, api, message } from './api';
+import type { AdminPerson } from '../supabase/functions/_shared/api.ts';
+import { ApiError, api, logIn, logOut, message } from './api';
 import { Avatar } from './parts';
 
 export function Admin() {
@@ -47,7 +47,7 @@ export function Admin() {
   };
   const logout = async () => {
     try {
-      await api('POST', '/admin/logout');
+      await logOut('/admin/logout');
       setPins({});
       setPeople(null);
       setError('');
@@ -100,7 +100,7 @@ export function Admin() {
             ))}
           </ul>
           <p>
-            <a href="/">Zur App</a>
+            <a href="./">Zur App</a>
             <button type="button" className="link" onClick={logout}>
               Als Admin abmelden
             </button>
@@ -115,7 +115,7 @@ function Fresh({ name, pin }: { name: string; pin: string }) {
   const [copied, setCopied] = useState('');
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(`Hallo ${name}, hier planen wir unseren Städtetrip: ${location.origin}\nDeine persönliche PIN: ${pin}`);
+      await navigator.clipboard.writeText(`Hallo ${name}, hier planen wir unseren Städtetrip: ${location.href.split('#')[0]}\nDeine persönliche PIN: ${pin}`);
       setCopied('Kopiert');
     } catch {
       setCopied('Kopieren ging nicht');
@@ -136,14 +136,14 @@ function Password({ onEnter, onError }: { onEnter: (people: AdminPerson[]) => vo
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     try {
-      onEnter(await api<AdminPerson[]>('POST', '/admin/login', { password }));
+      onEnter(await logIn<AdminPerson[]>('/admin/login', { password }));
     } catch (reason) {
       setPassword('');
       onError(reason);
     }
   };
   return (
-    <form className="panel add" onSubmit={submit}>
+    <form className="add" onSubmit={submit}>
       <label className="wide">
         Admin-Passwort
         <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />

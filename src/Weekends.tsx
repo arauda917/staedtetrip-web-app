@@ -1,20 +1,20 @@
-import type { TripState } from '../shared/api';
-import { monthName, PEOPLE, WEEKENDS, type Weekend, YEAR } from '../shared/trip';
-import { Art, Section } from './parts';
+import { Check, PlaneLanding, PlaneTakeoff, Sun } from 'lucide-react';
+import type { City, TripState } from '../supabase/functions/_shared/api.ts';
+import { monthName, PEOPLE, WEEKENDS, type Weekend, YEAR } from '../supabase/functions/_shared/trip.ts';
+import { Photo, Section } from './parts';
 import type { RankedWeekend } from './results';
 import type { Send } from './useTrip';
 
 const TRIP = [
-  ['w-hin', 'Donnerstag', 'Hinflug abends'],
-  ['w-tag', 'Freitag', 'Ganzer Tag'],
-  ['w-tag', 'Samstag', 'Ganzer Tag'],
-  ['w-rueck', 'Sonntag', 'Rückflug abends'],
-];
-const SHADES = ['#f3f5fa', '#e0e8fa', '#c3d3f6', '#a9c0f1', '#8eabeb', '#7197e6'];
+  [PlaneTakeoff, 'Donnerstag', 'Hinflug abends'],
+  [Sun, 'Freitag', 'Ganzer Tag'],
+  [Sun, 'Samstag', 'Ganzer Tag'],
+  [PlaneLanding, 'Sonntag', 'Rückflug abends'],
+] as const;
 const MONTHS = [...new Set(WEEKENDS.map((w) => w.month))];
 const ALL = PEOPLE.length;
 
-export function Weekends({ state, ranking, send }: { state: TripState; ranking: RankedWeekend[]; send: Send }) {
+export function Weekends({ state, ranking, city, send }: { state: TripState; ranking: RankedWeekend[]; city?: City; send: Send }) {
   return (
     <Section
       id="zeitraum"
@@ -22,9 +22,9 @@ export function Weekends({ state, ranking, send }: { state: TripState; ranking: 
       note="Tippe jedes Wochenende an, an dem du kannst. So viele du willst, immer Donnerstag bis Sonntag."
     >
       <ol className="trip" aria-label="Ablauf des langen Wochenendes">
-        {TRIP.map(([art, day, text]) => (
+        {TRIP.map(([Icon, day, text]) => (
           <li key={day}>
-            <Art name={art} />
+            <Icon aria-hidden="true" />
             <div>
               <b>{day}</b>
               <span>{text}</span>
@@ -32,8 +32,7 @@ export function Weekends({ state, ranking, send }: { state: TripState; ranking: 
           </li>
         ))}
       </ol>
-      <div className="calendar">
-        <div className="months">
+      <div className="months">
           {MONTHS.map((month) => (
             <div key={month}>
               <h3>
@@ -47,8 +46,7 @@ export function Weekends({ state, ranking, send }: { state: TripState; ranking: 
             </div>
           ))}
         </div>
-        <Result ranking={ranking} />
-      </div>
+        <Result ranking={ranking} city={city} />
     </Section>
   );
 }
@@ -62,31 +60,27 @@ function Day({ weekend, free, me, send }: { weekend: Weekend; free: string[]; me
       type="button"
       aria-pressed={on}
       aria-label={`${weekend.long} ${YEAR}, ${count} können${weekend.holiday ? `, ${weekend.holiday}` : ''}`}
-      style={{ background: all ? '#ffd84d' : SHADES[Math.min(free.length, SHADES.length - 1)] }}
+      className={all ? 'all' : undefined}
       onClick={() => send('PUT', '/dates', { weekend: weekend.id, on: !on })}
     >
       <b>
         {weekend.short}
-        {on && (
-          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-            <path d="M3 9.500 7.500 14 15 5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        )}
+        {on && <Check aria-hidden="true" />}
       </b>
       <span>
         {all ? 'Alle können' : count}
-        {weekend.holiday && (
-          <>
-            <br />
-            {weekend.holiday}
-          </>
-        )}
+        {weekend.holiday && `, ${weekend.holiday}`}
+      </span>
+      <span className="meter" aria-hidden="true">
+        {PEOPLE.map((p, k) => (
+          <i key={p.id} className={k < free.length ? 'on' : undefined} />
+        ))}
       </span>
     </button>
   );
 }
 
-function Result({ ranking }: { ranking: RankedWeekend[] }) {
+function Result({ ranking, city }: { ranking: RankedWeekend[]; city?: City }) {
   const best = ranking[0];
   if (!best.free.length) {
     return (
@@ -99,10 +93,12 @@ function Result({ ranking }: { ranking: RankedWeekend[] }) {
   const full = ranking.filter((w) => w.free.length === ALL).length;
   return (
     <aside className="result" aria-live="polite">
+      {city?.photo && <Photo url={city.photo.url} alt="" sizes="(max-width: 900px) 100vw, 40vw" />}
       <div>
         <p>{full ? 'Da können alle' : 'Am nächsten dran'}</p>
         <strong>
-          {best.long} {YEAR}
+          {/* Verbinder um den Strich, damit das Datum nicht mitten im Bereich umbricht */}
+          {best.long.replace('.–', '.\u2060–\u2060').replace(/ (?=\S+$)/, '\u00a0')} {YEAR}
         </strong>
         <p>
           {full > 1
