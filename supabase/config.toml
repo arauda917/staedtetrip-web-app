@@ -1,0 +1,6 @@
+project_id = "staedtetrip"
+
+[functions.api]
+# Die App prüft PIN und Sitzung selbst, Supabase-Konten gibt es hier nicht.
+verify_jwt = false
+import_map = "./functions/api/deno.json"
